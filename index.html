@@ -1,34 +1,15 @@
-<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f36b25"><meta name="description" content="وصّلني - كل اللي محتاجه لحد باب بيتك في المحلة الكبرى">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon.svg">
-<title>وصّلني | WASSALNI</title><link rel="stylesheet" href="styles.css">
-</head>
-<body>
-<header><div class="top"><div><b class="brand">وصّلني</b><small>WASSALNI</small></div><span class="loc">📍 المحلة الكبرى</span></div><h1>كل اللي محتاجه.. لحد باب بيتك ❤️</h1><p>اطلب من محلات المحلة أو خلّي مندوبنا يشتري لك أي حاجة.</p></header>
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f36b25"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="icon-192.png"><meta name="description" content="وصّلني - كل اللي محتاجه لحد باب بيتك في المحلة الكبرى"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><title>وصّلني | WASSALNI</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css"></head><body>
+<header style="position:relative"><div class="top"><div><b class="brand">وصّلني</b><small>WASSALNI</small></div><span class="loc">📍 المحلة الكبرى</span></div><h1>كل اللي محتاجه.. لحد باب بيتك ❤️</h1><p>اطلب من محلات المحلة أو خلّي مندوبنا يشتري لك أي حاجة.</p></header>
 <main>
-<section class="auth">
-<h2>حسابك في وصّلني</h2>
-<label>البريد الإلكتروني<input id="email" type="email" autocomplete="email" placeholder="name@example.com"></label>
-<label>كلمة المرور<input id="password" type="password" autocomplete="current-password" placeholder="اكتب كلمة مرور"></label>
-<div class="auth-actions"><button id="signup">إنشاء حساب</button><button id="login" class="secondary">تسجيل الدخول</button><button id="logout" class="secondary" hidden>تسجيل الخروج</button></div>
-<small id="authState" class="hint">سجّل الدخول أولًا لإرسال طلب محفوظ في قاعدة البيانات.</small>
-</section>
+<section class="auth panel"><h2>حسابك في وصّلني</h2><div class="two"><label>البريد الإلكتروني<input id="email" type="email" placeholder="name@example.com" autocomplete="email"></label><label>كلمة المرور<input id="password" type="password" placeholder="6 أحرف على الأقل" autocomplete="current-password"></label></div><div class="actions"><button id="signup">إنشاء حساب</button><button id="login" class="secondary">دخول</button><button id="logout" class="secondary" hidden>خروج</button></div><small id="authState" class="hint">سجّل الدخول للطلب ومتابعة طلباتك.</small></section>
 <section class="hero"><div><strong>مشوارك علينا 🛵</strong><p>مطاعم، سوبر ماركت، صيدليات وحلويات في مكان واحد.</p></div><span>🛍️</span></section>
-<div class="search"><input id="search" placeholder="بتدور على إيه؟"></div>
-<h2>الأقسام</h2><nav id="categories"></nav>
-<h2>محلات قريبة منك</h2><div id="shops" class="shops"></div>
-<section class="custom"><h2>اطلب أي حاجة من أي محل</h2><p>حتى لو المحل مش متعاقد مع وصّلني.</p>
-<label>اسم المحل<input id="shopName" placeholder="اسم المحل أو المكان"></label>
-<label>تفاصيل الطلب<textarea id="details" placeholder="اكتب المنتجات والكميات المطلوبة"></textarea></label>
-<label>عنوان التوصيل<input id="address" placeholder="الشارع والمنطقة ورقم العقار"></label>
-<label>طريقة الدفع<select id="payment"><option value="cash">كاش عند الاستلام</option></select></label>
-<button id="send">إرسال الطلب</button><small class="hint">الطلب النقدي يُحفظ في قاعدة البيانات بعد تسجيل الدخول. الخدمة لا تزال تحتاج استضافة وتشغيلًا إداريًا.</small>
-</section>
-<section class="orders"><h2>طلباتي</h2><div id="orders"><p class="muted">لا توجد طلبات بعد.</p></div></section>
-</main>
-<footer><span>وصّلني WASSALNI</span><small>المحلة الكبرى · نسخة تأسيسية</small></footer>
-<div id="toast" role="status"></div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="app.js"></script>
-</body></html>
+<div class="search"><input id="search" placeholder="بتدور على مطعم أو محل؟"></div><h2>الأقسام</h2><nav id="categories"></nav><h2>محلات قريبة منك</h2><div id="shops" class="shops"><p class="muted">جاري تحميل المحلات...</p></div>
+<section class="panel" id="catalog" hidden><h2 id="catalogTitle">المنتجات</h2><div id="products" class="products"></div></section>
+<section class="panel"><h2>🛒 سلة الطلبات</h2><div id="cart"><p class="muted">السلة فارغة.</p></div><label>عنوان التوصيل<input id="address" placeholder="الشارع والمنطقة ورقم العقار"></label><label>حدد مكان التوصيل على الخريطة<div id="customerMap" class="map"></div></label><p id="zoneInfo" class="hint">اختر موقعك لمعرفة إمكانية التوصيل والرسوم.</p><label>طريقة الدفع<select id="payment"><option value="cash">كاش عند الاستلام</option></select></label><button id="placeOrder" class="primary full">تأكيد الطلب</button></section>
+<section class="panel"><h2>📦 طلباتي</h2><button id="refreshMyOrders" class="secondary">تحديث طلباتي ↻</button><div id="orders"><p class="muted">سجّل الدخول لعرض طلباتك.</p></div></section>
+<section class="panel admin" id="adminPanel" hidden><h2>⚙️ لوحة إدارة وصّلني</h2><p class="hint">إدارة المحلات والمنتجات ومناطق التوصيل والطلبات.</p><div id="adminStats" class="stats"></div><div class="admin-tools"><button id="refreshAdmin" class="secondary">تحديث البيانات ↻</button></div><div class="tabs"><button data-tab="shopsTab" class="active">المحلات</button><button data-tab="zonesTab">مناطق التوصيل</button><button data-tab="ordersTab">الطلبات</button></div>
+<div id="shopsTab" class="tab"><h3>إضافة محل</h3><div class="two"><input id="newShopName" placeholder="اسم المحل"><select id="newShopCat"><option value="مطاعم">مطاعم</option><option value="سوبر ماركت">سوبر ماركت</option><option value="صيدليات">صيدليات</option><option value="حلويات">حلويات</option><option value="كافيهات">كافيهات</option><option value="أخرى">أخرى</option></select></div><input id="newShopDesc" placeholder="وصف مختصر (اختياري)"><input id="newShopImage" type="url" placeholder="رابط صورة المحل (اختياري)"><button id="addShop" class="primary">إضافة المحل</button><h3>إضافة منتج للمحل</h3><select id="productShop"></select><div class="two"><input id="newProductName" placeholder="اسم المنتج"><input id="newProductPrice" type="number" min="0" placeholder="السعر بالجنيه"></div><input id="newProductDesc" placeholder="وصف المنتج (اختياري)"><input id="newProductImage" type="url" placeholder="رابط صورة المنتج (اختياري)"><button id="addProduct" class="primary">إضافة المنتج</button><div id="adminShops"></div><h3>قائمة المنتجات</h3><div id="adminProducts"></div></div>
+<div id="zonesTab" class="tab" hidden><p class="hint">ارسم حدود المنطقة على الخريطة بأداة المضلع، واكتب اسمها ورسوم التوصيل ثم احفظ.</p><div id="adminMap" class="map large"></div><div class="two"><input id="zoneName" placeholder="اسم المنطقة"><input id="zoneFee" type="number" min="0" placeholder="رسوم التوصيل بالجنيه"></div><button id="saveZone" class="primary">حفظ منطقة التوصيل المرسومة</button><div id="zoneList"></div></div>
+<div id="ordersTab" class="tab" hidden><div class="admin-tools"><button id="refreshOrders" class="secondary">تحديث الطلبات ↻</button><select id="orderFilter"><option value="all">كل الطلبات</option><option value="pending">الطلبات الجديدة</option><option value="accepted">مقبولة</option><option value="preparing">قيد التجهيز</option><option value="out_for_delivery">خرجت للتوصيل</option><option value="delivered">تم التسليم</option><option value="cancelled">ملغاة</option></select></div><div id="adminOrders"></div></div></section>
+</main><footer>وصّلني WASSALNI<small>كل اللي محتاجه.. لحد باب بيتك</small></footer><div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script><script src="config.js"></script><script src="i18n.js"></script><script src="app.js?v=5"></script></body></html>

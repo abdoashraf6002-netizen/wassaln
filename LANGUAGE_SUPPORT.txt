@@ -1,0 +1,9 @@
+WASSALNI - ARABIC / ENGLISH
+
+The customer and admin interface supports Arabic and English.
+Use the language switch at the top of the page to switch between:
+- Arabic (RTL)
+- English (LTR)
+The selected language is saved in the browser on that device.
+Shop names, product names, descriptions and customer-entered addresses remain exactly as entered by users; they are not automatically translated.
+Database categories are stored in Arabic for consistency. The interface displays their English equivalents when English is selected.

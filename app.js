@@ -1,70 +1,56 @@
-const cats=["الكل","مطاعم","سوبر ماركت","صيدليات","حلويات","كافيهات"];
-let active="الكل";
+const CATS=["الكل","مطاعم","سوبر ماركت","صيدليات","حلويات","كافيهات","أخرى"];
+let active="الكل",shops=[],products=[],cart=[],zones=[],drawnGeo=null,customerMap,adminMap,customerMarker,customerZonesLayer,adminZonesLayer,drawnLayer;
 const $=id=>document.getElementById(id);
-const clientReady = !!(window.supabase && window.WASSALNI_SUPABASE_URL && window.WASSALNI_SUPABASE_KEY);
-const db = clientReady ? window.supabase.createClient(window.WASSALNI_SUPABASE_URL,window.WASSALNI_SUPABASE_KEY) : null;
-function toast(t){$("toast").textContent=t;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",3500)}
-function escapeHtml(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function renderCats(){ $("categories").innerHTML=cats.map(c=>`<button class="${c===active?'active':''}" data-cat="${c}">${c}</button>`).join("");document.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{active=b.dataset.cat;renderCats();renderShops()})}
-let shopRows=[];
-async function renderShops(){
- const q=$("search").value.trim();
- const rows=shopRows.filter(x=>(active==="الكل"||x.category===active)&&(!q||x.name.includes(q)||(x.category||"").includes(q)));
- $("shops").innerHTML=rows.map(x=>`<article class="shop"><span class="emoji">🛍️</span><b>${escapeHtml(x.name)}</b><small>${escapeHtml(x.category||"محل")}</small></article>`).join("")||'<p class="muted">لا توجد محلات مضافة حاليًا. يمكن للإدارة إضافتها من قاعدة البيانات.</p>';
+const ready=!!(window.supabase&&window.WASSALNI_SUPABASE_URL&&window.WASSALNI_SUPABASE_KEY);
+const db=ready?window.supabase.createClient(window.WASSALNI_SUPABASE_URL,window.WASSALNI_SUPABASE_KEY):null;
+let user=null,profile=null,deliveryFee=0,selectedPoint=null;
+const STATUS={pending:'جديد',accepted:'تم قبول الطلب',preparing:'قيد التجهيز',out_for_delivery:'خرج للتوصيل',delivered:'تم التسليم',cancelled:'ملغي'};
+function toast(s){$('toast').textContent=s;$('toast').style.display='block';clearTimeout(toast._t);toast._t=setTimeout(()=>$('toast').style.display='none',4000)}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function money(n){return `${Number(n||0).toFixed(2)} ج.م`}
+function setBusy(id,busy){const el=$(id);if(el){el.disabled=busy;el.dataset.busy=busy?'1':'0'}}
+function renderCats(){$('categories').innerHTML=CATS.map(c=>`<button class="${c===active?'active':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{active=b.dataset.cat;renderCats();renderShops()})}
+async function refresh(){if(!db){$('shops').innerHTML='<p class="muted">إعداد قاعدة البيانات غير مكتمل. راجع دليل التشغيل.</p>';return}
+ const [s,p,z]=await Promise.all([db.from('w_shops').select('*').eq('is_active',true).order('name'),db.from('w_products').select('*').eq('is_available',true).order('name'),db.from('w_zones').select('*').eq('is_active',true)]);
+ const err=s.error||p.error||z.error;if(err){$('shops').innerHTML=`<p class="muted">تعذر تحميل البيانات: ${esc(err.message)}</p>`;return}
+ shops=s.data||[];const activeIds=new Set(shops.map(x=>x.id));products=(p.data||[]).filter(x=>activeIds.has(x.shop_id));zones=z.data||[];renderShops();renderZones();if(selectedPoint)updateSelectedZone();
 }
-async function loadShops(){
- if(!db){$("shops").innerHTML='<p class="muted">تعذر تحميل مكتبة الاتصال.</p>';return}
- const {data,error}=await db.from("shops").select("id,name,category").eq("is_active",true).order("name");
- if(error){$("shops").innerHTML='<p class="muted">تعذر تحميل المحلات حاليًا.</p>';return}
- shopRows=data||[];renderShops();
-}
-async function currentUser(){if(!db)return null;const {data}=await db.auth.getSession();return data.session?.user||null}
-async function updateAuth(){
- const u=await currentUser();
- $("authState").textContent=u?`مسجل الدخول: ${u.email}`:"سجّل الدخول أولًا لإرسال طلب محفوظ في قاعدة البيانات.";
- $("logout").hidden=!u;$("signup").hidden=!!u;$("login").hidden=!!u;
- if(u) await loadOrders();
-}
-async function signUp(){
- if(!db){toast("إعداد الاتصال غير جاهز.");return}
- const email=$("email").value.trim(),password=$("password").value;
- if(!email||password.length<6){toast("اكتب بريدًا صحيحًا وكلمة مرور 6 أحرف على الأقل.");return}
- const {data,error}=await db.auth.signUp({email,password});
- if(error){toast(error.message);return}
- if(data.user){
-   const {error:pe}=await db.from("profiles").upsert({id:data.user.id,full_name:"",role:"customer"});
-   if(pe){toast("تم إنشاء الحساب، لكن تعذر إنشاء الملف الشخصي: "+pe.message);return}
- }
- toast(data.session?"تم إنشاء الحساب وتسجيل الدخول.":"تم إنشاء الحساب. راجع بريدك لتأكيده ثم سجّل الدخول.");
- await updateAuth();
-}
-async function signIn(){
- if(!db)return;
- const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
- if(error){toast(error.message);return}
- toast("تم تسجيل الدخول بنجاح.");await updateAuth();
-}
-async function loadOrders(){
- const u=await currentUser();if(!u)return;
- const {data,error}=await db.from("orders").select("id,description,status,created_at").eq("customer_id",u.id).order("created_at",{ascending:false}).limit(20);
- if(error){$("orders").innerHTML='<p class="muted">تعذر تحميل الطلبات.</p>';return}
- $("orders").innerHTML=(data||[]).map(o=>`<p><b>${escapeHtml(o.id.slice(0,8))}</b><br>${escapeHtml(o.description)}<br><small class="muted">${escapeHtml(o.status)}</small></p>`).join("")||'<p class="muted">لا توجد طلبات حتى الآن.</p>';
-}
-async function sendOrder(){
- const u=await currentUser();if(!u){toast("سجّل الدخول أولًا.");return}
- const n=$("shopName").value.trim(),d=$("details").value.trim(),a=$("address").value.trim();
- if(!n||!d||!a){toast("اكتب اسم المحل والتفاصيل والعنوان.");return}
- const {error}=await db.from("orders").insert({
-  customer_id:u.id,order_type:"anything",description:`المحل: ${n}\nالتفاصيل: ${d}`,
-  delivery_address:a,payment_method:"cash",payment_status:"pending",status:"pending"
- });
- if(error){toast("لم يتم حفظ الطلب: "+error.message);return}
- $("shopName").value=$("details").value=$("address").value="";
- toast("تم حفظ طلبك في قاعدة البيانات.");await loadOrders();
-}
-$("search").addEventListener("input",renderShops);
-$("signup").onclick=signUp;$("login").onclick=signIn;$("send").onclick=sendOrder;
-$("logout").onclick=async()=>{await db.auth.signOut();toast("تم تسجيل الخروج.");await updateAuth()};
-renderCats();renderShops();
-if(db){db.auth.onAuthStateChange(()=>{updateAuth()});loadShops();updateAuth()}
-if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+function renderShops(){const q=$('search').value.trim().toLowerCase();const rows=shops.filter(x=>(active==='الكل'||x.category===active)&&(!q||x.name.toLowerCase().includes(q)));$('shops').innerHTML=rows.map(x=>`<article class="shop">${x.image_url?`<img src="${esc(x.image_url)}" alt="${esc(x.name)}" loading="lazy" referrerpolicy="no-referrer">`:`<span class="emoji">${x.category==='مطاعم'?'🍔':x.category==='صيدليات'?'💊':x.category==='حلويات'?'🍰':x.category==='كافيهات'?'☕':'🛍️'}</span>`}<b>${esc(x.name)}</b><small>${esc(x.category||'محل')}</small><button class="primary full" data-open-shop="${esc(x.id)}">عرض المنتجات</button></article>`).join('')||'<p class="muted">لا توجد محلات في هذا القسم حاليًا.</p>';document.querySelectorAll('[data-open-shop]').forEach(b=>b.onclick=()=>openShop(b.dataset.openShop))}
+function openShop(id){const s=shops.find(x=>x.id===id);if(!s)return;$('catalog').hidden=false;$('catalogTitle').textContent=`منتجات ${s.name}`;const list=products.filter(p=>p.shop_id===id);$('products').innerHTML=list.map(p=>`<article class="product">${p.image_url?`<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy" referrerpolicy="no-referrer">`:''}<b>${esc(p.name)}</b><small>${esc(p.description||'')}</small><p class="price">${money(p.price)}</p><button data-add-product="${esc(p.id)}">أضف للسلة</button></article>`).join('')||'<p class="muted">المحل لم يضف منتجات بعد.</p>';document.querySelectorAll('[data-add-product]').forEach(b=>b.onclick=()=>addCart(b.dataset.addProduct));$('catalog').scrollIntoView({behavior:'smooth',block:'start'})}
+function addCart(id){const p=products.find(x=>x.id===id);if(!p)return;if(cart.length&&cart[0].shop_id!==p.shop_id)return toast('كل طلب يكون من محل واحد. أفرغ السلة قبل اختيار محل آخر.');const line=cart.find(x=>x.id===id);if(line)line.qty++;else cart.push({id:p.id,name:p.name,price:Number(p.price),qty:1,shop_id:p.shop_id});renderCart();toast('اتضاف للسلة')}
+function renderCart(){const subtotal=cart.reduce((a,x)=>a+x.price*x.qty,0);$('cart').innerHTML=cart.length?cart.map(x=>`<div class="cartline"><span>${esc(x.name)} × ${x.qty}<br><small>${money(x.price*x.qty)}</small></span><span><button data-qty="${esc(x.id)}" data-delta="-1">−</button> <button data-qty="${esc(x.id)}" data-delta="1">+</button></span></div>`).join('')+`<p>المجموع: <b>${money(subtotal)}</b></p><p>التوصيل التقديري: <b>${money(deliveryFee)}</b></p><p>الإجمالي التقديري: <b class="price">${money(subtotal+deliveryFee)}</b></p><button id="clearCart" class="secondary">إفراغ السلة</button>`:'<p class="muted">السلة فارغة.</p>';document.querySelectorAll('[data-qty]').forEach(b=>b.onclick=()=>qty(b.dataset.qty,Number(b.dataset.delta)));if($('clearCart'))$('clearCart').onclick=()=>{cart=[];renderCart()}}
+function qty(id,d){const x=cart.find(a=>a.id===id);if(x){x.qty+=d;if(x.qty<=0)cart=cart.filter(a=>a.id!==id)}renderCart()}
+async function getUser(){if(!db)return null;const {data,error}=await db.auth.getUser();if(error)console.warn(error);return data?.user||null}
+async function authUI(){if(!db)return;user=await getUser();profile=null;if(user){const r=await db.from('w_profiles').select('id,full_name,role').eq('id',user.id).maybeSingle();if(r.error)console.error(r.error);profile=r.data||null}
+ $('authState').textContent=user?`أهلًا ${user.email} — ${profile?.role==='admin'?'مدير النظام':'عميل مسجل'}`:'سجّل الدخول للطلب ومتابعة طلباتك.';$('signup').hidden=!!user;$('login').hidden=!!user;$('logout').hidden=!user;$('adminPanel').hidden=profile?.role!=='admin';
+ if(user){await loadMyOrders();if(profile?.role==='admin')await loadAdmin()}else{$('orders').innerHTML='<p class="muted">سجّل الدخول لعرض طلباتك.</p>';if($('adminPanel'))$('adminPanel').hidden=true}}
+async function signup(){if(!db)return toast('إعداد قاعدة البيانات غير مكتمل.');const email=$('email').value.trim(),password=$('password').value;if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8)return toast('اكتب بريدًا صحيحًا وكلمة مرور 8 أحرف على الأقل.');setBusy('signup',true);const {data,error}=await db.auth.signUp({email,password});setBusy('signup',false);if(error)return toast(error.message);toast(data.session?'تم إنشاء الحساب وتسجيل الدخول.':'تم إنشاء الحساب. افتح بريدك واضغط رابط التأكيد ثم سجّل الدخول.');if(data.session)await authUI()}
+async function login(){if(!db)return toast('إعداد قاعدة البيانات غير مكتمل.');const email=$('email').value.trim(),password=$('password').value;if(!email||!password)return toast('اكتب البريد وكلمة المرور.');setBusy('login',true);const {error}=await db.auth.signInWithPassword({email,password});setBusy('login',false);if(error)return toast(error.message);toast('تم تسجيل الدخول');await authUI()}
+async function loadMyOrders(){const {data,error}=await db.from('w_orders').select('id,status,total,delivery_address,created_at,w_order_items(product_name,quantity,line_total)').eq('customer_id',user.id).order('created_at',{ascending:false}).limit(25);$('orders').innerHTML=error?`<p class="muted">${esc(error.message)}</p>`:(data||[]).map(o=>`<article class="order"><b>طلب #${o.id.slice(0,8)}</b><p>${esc(o.delivery_address)}</p><small>${(o.w_order_items||[]).map(i=>`${esc(i.product_name)} × ${i.quantity}`).join('، ')}</small><div class="orderline"><span>${money(o.total)}</span><b>${esc(statusAr(o.status))}</b></div></article>`).join('')||'<p class="muted">لا توجد طلبات حتى الآن.</p>'}
+function statusAr(s){return STATUS[s]||s}
+async function placeOrder(){if(!db)return toast('إعداد قاعدة البيانات غير مكتمل.');if(!user)return toast('سجّل الدخول الأول.');if(!cart.length)return toast('السلة فارغة.');const address=$('address').value.trim();if(address.length<5)return toast('اكتب عنوان توصيل واضحًا.');if(!selectedPoint)return toast('حدد موقعك على الخريطة.');const zone=zones.find(z=>pointInPolygon(selectedPoint,z.geojson));if(!zone)return toast('العنوان خارج مناطق التوصيل حاليًا.');if(!navigator.onLine)return toast('اتصل بالإنترنت لإرسال الطلب.');setBusy('placeOrder',true);
+ const payload={p_address:address,p_location:{type:'Point',coordinates:[selectedPoint.lng,selectedPoint.lat]},p_items:cart.map(x=>({product_id:x.id,quantity:x.qty}))};const {data,error}=await db.rpc('w_place_order',payload);setBusy('placeOrder',false);if(error)return toast('تعذر إنشاء الطلب: '+error.message);cart=[];renderCart();toast(`تم استلام طلبك بنجاح. رقم الطلب ${String(data).slice(0,8)}`);await loadMyOrders()}
+function pointInRing(point,ring){let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const xi=ring[i][0],yi=ring[i][1],xj=ring[j][0],yj=ring[j][1];if(((yi>point.lat)!==(yj>point.lat))&&(point.lng<(xj-xi)*(point.lat-yi)/(yj-yi)+xi))inside=!inside}return inside}
+function pointInPolygon(point,geo){if(!geo)return false;const g=geo.type==='Feature'?geo.geometry:geo;if(!g)return false;const polys=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];return polys.some(poly=>Array.isArray(poly)&&poly.length&&pointInRing(point,poly[0])&&!poly.slice(1).some(r=>pointInRing(point,r)))}
+function updateSelectedZone(){const zone=zones.find(z=>pointInPolygon(selectedPoint,z.geojson));deliveryFee=zone?Number(zone.delivery_fee):0;$('zoneInfo').textContent=zone?`منطقة ${zone.name} — رسوم التوصيل ${money(deliveryFee)}`:'الموقع خارج مناطق التوصيل المفعّلة.';renderCart()}
+function initMaps(){if(!window.L)return;customerMap=L.map('customerMap').setView([30.9706,31.1669],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(customerMap);customerZonesLayer=L.layerGroup().addTo(customerMap);customerMap.on('click',e=>{selectedPoint=e.latlng;if(customerMarker)customerMap.removeLayer(customerMarker);customerMarker=L.marker(e.latlng).addTo(customerMap);updateSelectedZone()})}
+function renderZones(){if(customerZonesLayer){customerZonesLayer.clearLayers();zones.forEach(z=>{if(z.geojson)L.geoJSON(z.geojson,{style:{color:'#f36b25',weight:2,fillOpacity:.08}}).addTo(customerZonesLayer)})}if(adminMap)drawAdminZones()}
+function initAdminMap(){if(adminMap||!$('adminMap'))return;adminMap=L.map('adminMap').setView([30.9706,31.1669],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(adminMap);adminZonesLayer=L.layerGroup().addTo(adminMap);drawnLayer=new L.FeatureGroup().addTo(adminMap);const draw=new L.Control.Draw({draw:{polygon:{allowIntersection:false,showArea:true},polyline:false,rectangle:false,circle:false,circlemarker:false,marker:false},edit:{featureGroup:drawnLayer}});adminMap.addControl(draw);adminMap.on(L.Draw.Event.CREATED,e=>{drawnLayer.clearLayers();drawnLayer.addLayer(e.layer);drawnGeo=e.layer.toGeoJSON().geometry});adminMap.on(L.Draw.Event.EDITED,e=>e.layers.eachLayer(l=>drawnGeo=l.toGeoJSON().geometry));drawAdminZones()}
+async function loadAdmin(){if(!profile||profile.role!=='admin')return;const [sr,or,pr]=await Promise.all([db.from('w_shops').select('*').order('created_at',{ascending:false}),db.from('w_orders').select('id,status,total,delivery_address,created_at,customer_id,w_order_items(product_name,unit_price,quantity,line_total)').order('created_at',{ascending:false}).limit(100),db.from('w_products').select('id',{count:'exact',head:true})]);const err=sr.error||or.error||pr.error;if(err){toast('تعذر تحميل الإدارة: '+err.message);return}const shopRows=sr.data||[],allOrders=or.data||[],pending=allOrders.filter(x=>x.status==='pending').length;$('adminStats').innerHTML=`<div class="stat"><b>${shopRows.filter(x=>x.is_active).length}</b><small>محلات نشطة</small></div><div class="stat"><b>${pr.count||0}</b><small>منتج</small></div><div class="stat"><b>${pending}</b><small>طلبات جديدة</small></div>`;
+ $('adminShops').innerHTML=shopRows.map(x=>`<div class="admin-row"><div class="meta"><b>${esc(x.name)}</b><small>${esc(x.category)} · ${x.is_active?'نشط':'موقوف'}</small></div><button class="secondary" data-toggle-shop="${esc(x.id)}" data-active="${!x.is_active}">${x.is_active?'إيقاف':'تفعيل'}</button></div>`).join('')||'<p class="muted">لم تضف محلات بعد.</p>';
+ $('productShop').innerHTML=shopRows.filter(x=>x.is_active).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');$('productShop').disabled=!shopRows.some(x=>x.is_active);
+ const productRows=await db.from('w_products').select('*').order('created_at',{ascending:false});if(productRows.error){toast('تعذر تحميل المنتجات: '+productRows.error.message);return}$('adminProducts').innerHTML=(productRows.data||[]).map(x=>`<div class="admin-row"><div class="meta"><b>${esc(x.name)}</b><small>${money(x.price)} · ${x.is_available?'متاح':'موقوف'}</small></div><button class="secondary" data-toggle-product="${esc(x.id)}" data-available="${!x.is_available}">${x.is_available?'إخفاء':'إظهار'}</button></div>`).join('')||'<p class="muted">لا توجد منتجات بعد.</p>';
+ window._adminOrders=allOrders;renderAdminOrders();renderZoneList();document.querySelectorAll('[data-toggle-shop]').forEach(b=>b.onclick=()=>toggleShop(b.dataset.toggleShop,b.dataset.active==='true'));document.querySelectorAll('[data-toggle-product]').forEach(b=>b.onclick=()=>toggleProduct(b.dataset.toggleProduct,b.dataset.available==='true'))}
+function renderAdminOrders(){const filter=$('orderFilter')?.value||'all';const rows=(window._adminOrders||[]).filter(x=>filter==='all'||x.status===filter);$('adminOrders').innerHTML=rows.map(o=>`<article class="order"><b>طلب #${o.id.slice(0,8)} — ${money(o.total)}</b><p>${esc(o.delivery_address)}</p><small>${(o.w_order_items||[]).map(i=>`${esc(i.product_name)} × ${i.quantity} (${money(i.line_total)})`).join('، ')}</small><div class="order-meta">${new Date(o.created_at).toLocaleString('ar-EG')} · ${statusAr(o.status)}</div><select data-order-status="${esc(o.id)}">${Object.entries(STATUS).map(([v,t])=>`<option value="${v}" ${o.status===v?'selected':''}>${t}</option>`).join('')}</select></article>`).join('')||'<p class="muted">لا توجد طلبات في هذا التصنيف.</p>';document.querySelectorAll('[data-order-status]').forEach(s=>s.onchange=()=>setStatus(s.dataset.orderStatus,s.value))}
+async function toggleProduct(id,available){const {error}=await db.from('w_products').update({is_available:available}).eq('id',id);toast(error?error.message:'تم تحديث المنتج');if(!error){await refresh();await loadAdmin()}}
+async function toggleShop(id,active){const {error}=await db.from('w_shops').update({is_active:active}).eq('id',id);toast(error?error.message:'تم تحديث حالة المحل');if(!error){await refresh();await loadAdmin()}}
+async function setStatus(id,status){if(!Object.prototype.hasOwnProperty.call(STATUS,status))return;const {error}=await db.from('w_orders').update({status}).eq('id',id);toast(error?error.message:'تم تحديث حالة الطلب');if(!error){await loadAdmin();await loadMyOrders()}}
+async function addShop(){const name=$('newShopName').value.trim();if(!name)return toast('اكتب اسم المحل.');const {error}=await db.from('w_shops').insert({name,category:$('newShopCat').value,description:$('newShopDesc').value.trim(),image_url:$('newShopImage').value.trim()||null,is_active:true});if(error)return toast(error.message);$('newShopName').value=$('newShopDesc').value=$('newShopImage').value='';toast('تمت إضافة المحل');await refresh();await loadAdmin()}
+async function addProduct(){const name=$('newProductName').value.trim(),raw=$('newProductPrice').value,price=Number(raw),shop_id=$('productShop').value;if(!name||!raw||!shop_id||!Number.isFinite(price)||price<=0)return toast('اكتب اسم المنتج وسعرًا أكبر من صفر واختر المحل.');const {error}=await db.from('w_products').insert({shop_id,name,price,description:$('newProductDesc').value.trim(),image_url:$('newProductImage').value.trim()||null,is_available:true});if(error)return toast(error.message);$('newProductName').value=$('newProductPrice').value=$('newProductDesc').value=$('newProductImage').value='';toast('تمت إضافة المنتج');await refresh();await loadAdmin()}
+async function saveZone(){const name=$('zoneName').value.trim(),raw=$('zoneFee').value,fee=Number(raw);if(!drawnGeo||!name||!raw||fee<0||!Number.isFinite(fee))return toast('ارسم المنطقة واكتب اسمها ورسومها.');const {error}=await db.from('w_zones').insert({name,delivery_fee:fee,geojson:{type:'Feature',properties:{},geometry:drawnGeo},is_active:true});if(error)return toast(error.message);drawnGeo=null;drawnLayer.clearLayers();$('zoneName').value=$('zoneFee').value='';toast('تم حفظ منطقة التوصيل');await refresh();renderZoneList()}
+function renderZoneList(){$('zoneList').innerHTML=zones.map(z=>`<div class="admin-row"><div class="meta"><b>${esc(z.name)}</b><small>${money(z.delivery_fee)} · نشطة</small></div><button class="secondary" data-disable-zone="${esc(z.id)}">إيقاف</button></div>`).join('')||'<p class="muted">لم تتم إضافة مناطق بعد.</p>';document.querySelectorAll('[data-disable-zone]').forEach(b=>b.onclick=()=>disableZone(b.dataset.disableZone))}
+async function disableZone(id){const {error}=await db.from('w_zones').update({is_active:false}).eq('id',id);toast(error?error.message:'تم إيقاف المنطقة');if(!error){await refresh();await loadAdmin()}}
+function drawAdminZones(){if(!adminZonesLayer)return;adminZonesLayer.clearLayers();zones.forEach(z=>{if(z.geojson)L.geoJSON(z.geojson,{style:{color:'#f36b25',weight:2,fillOpacity:.08}}).addTo(adminZonesLayer)})}
+$('search').addEventListener('input',renderShops);$('refreshMyOrders').onclick=()=>user?loadMyOrders():toast('سجّل الدخول أولًا.');$('refreshAdmin').onclick=loadAdmin;$('refreshOrders').onclick=loadAdmin;$('orderFilter').onchange=renderAdminOrders;$('signup').onclick=signup;$('login').onclick=login;$('logout').onclick=async()=>{await db.auth.signOut();await authUI()};$('placeOrder').onclick=placeOrder;$('addShop').onclick=addShop;$('addProduct').onclick=addProduct;$('saveZone').onclick=saveZone;
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(t=>t.hidden=true);document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));$(b.dataset.tab).hidden=false;b.classList.add('active');if(b.dataset.tab==='zonesTab'){initAdminMap();setTimeout(()=>adminMap.invalidateSize(),180)}});
+renderCats();renderCart();initMaps();if(db){db.auth.onAuthStateChange(()=>setTimeout(authUI,0));refresh();authUI()}else toast('أضف إعدادات Supabase لتشغيل الحسابات والطلبات.');if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
